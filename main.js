@@ -129,6 +129,26 @@ function togglePresentation(btn, id) {
 }
 
 // =================================================================================================
+// Citation counts (Publications section)
+// =================================================================================================
+// Reads each publication's DOI from its existing "DOI:" link, asks OpenAlex
+// (open CC0 scholarly data) how many times it has been cited, and adds a line
+// under the DOI. New publications pick this up automatically, no extra markup.
+// Single-work lookups need no API key, so nothing secret lives in this public
+// file. If the request fails for any reason, the line simply doesn't appear.
+document.querySelectorAll('#publications .item-meta a[href*="doi.org/"]').forEach(link => {
+  const doi = link.getAttribute('href').split('doi.org/')[1];
+  fetch(`https://api.openalex.org/works/doi:${doi}?select=cited_by_count`)
+    .then(r => r.ok ? r.json() : Promise.reject(r.status))
+    .then(({ cited_by_count: n }) => {
+      if (typeof n !== 'number') return;
+      link.parentElement.insertAdjacentHTML('afterend',
+        `<p class="item-meta"><i class="fa-solid fa-quote-right"></i> ${n} citation${n === 1 ? '' : 's'}</p>`);
+    })
+    .catch(() => {});
+});
+
+// =================================================================================================
 // Projects slider
 // =================================================================================================
 // One project fills the viewport at a time inside .project-track. The dots
