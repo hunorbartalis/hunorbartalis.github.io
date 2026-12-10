@@ -134,40 +134,74 @@ function togglePresentation(btn, id) {
 // Reads each publication's DOI from its existing "DOI:" link, asks OpenAlex
 // (open CC0 scholarly data) how many times it has been cited, and adds a line
 // under the DOI. New publications pick this up automatically, no extra markup.
-// If it has citations, a second request fetches the citing papers, and hovering
-// (or tapping / tabbing to) the count shows them with their journal and year.
-// No API key is used, so nothing secret lives in this public file. If either
-// request fails, the count or the hover list simply doesn't appear.
+// If it has citations, the count becomes a button that opens a "Cited by" list
+// of the newest citing papers (title, authors, journal, year, DOI): on hover
+// with a mouse, and on click / tap / Enter everywhere (phones have no hover).
+// A long list scrolls inside a fixed-height box and ends with a link to the
+// full list on OpenAlex, so it never grows past the screen.
+// No API key is used, so nothing secret lives in this public file. If a
+// request fails, the count or the list simply doesn't appear.
 const OPENALEX = 'https://api.openalex.org/works';
+const CITES_SHOWN = 10;   // newest citing papers listed; the rest are one click away on OpenAlex
 // Titles come from outside data: strip any markup OpenAlex includes, then escape.
 const esc = s => String(s ?? '').replace(/<[^>]+>/g, '')
   .replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const getJSON = url => fetch(url).then(r => r.ok ? r.json() : Promise.reject(r.status));
+
+function citingItem(w) {
+  const names = (w.authorships || []).map(a => a.author?.display_name).filter(Boolean);
+  const authors = names.slice(0, 3).join(', ') + (names.length > 3 ? ' et al.' : '');
+  const source = [w.primary_location?.source?.display_name, w.publication_year].filter(Boolean).join(' · ');
+  const doi = (w.doi || '').replace('https://doi.org/', '');
+  return `<span class="cite-pop-item">
+    <a href="${esc(w.doi || w.id)}" target="_blank" rel="noopener">${esc(w.display_name || 'Untitled')}</a>
+    ${authors ? `<span class="cite-pop-authors">${esc(authors)}</span>` : ''}
+    ${source ? `<span class="cite-pop-src">${esc(source)}</span>` : ''}
+    ${doi ? `<span class="cite-pop-src">DOI: <a href="${esc(w.doi)}" target="_blank" rel="noopener">${esc(doi)}</a></span>` : ''}
+  </span>`;
+}
 
 document.querySelectorAll('#publications .item-meta a[href*="doi.org/"]').forEach(link => {
   const doi = link.getAttribute('href').split('doi.org/')[1];
   getJSON(`${OPENALEX}/doi:${doi}?select=id,cited_by_count`)
     .then(({ id, cited_by_count: n }) => {
       if (typeof n !== 'number') return;
-      link.parentElement.insertAdjacentHTML('afterend',
-        `<p class="item-meta"><span class="citations"><i class="fa-solid fa-quote-right"></i> ${n} citation${n === 1 ? '' : 's'}</span></p>`);
-      if (!n) return;
-      const badge = link.parentElement.nextElementSibling.firstElementChild;
-      return getJSON(`${OPENALEX}?filter=cites:${id.split('/').pop()}` +
-          '&select=id,doi,display_name,publication_year,primary_location&sort=publication_year:desc&per_page=50')
-        .then(({ results = [], meta = {} }) => {
-          if (!results.length) return;
-          const items = results.map(w => `
-            <a href="${esc(w.doi || w.id)}" target="_blank" rel="noopener">${esc(w.display_name || 'Untitled')}</a>
-            <span class="cite-pop-src">${esc([w.primary_location?.source?.display_name, w.publication_year].filter(Boolean).join(' · '))}</span>`).join('');
-          const more = meta.count > results.length ? `<span class="cite-pop-src">+ ${meta.count - results.length} more</span>` : '';
-          badge.insertAdjacentHTML('beforeend',
-            `<span class="cite-pop" role="tooltip"><span class="cite-pop-box"><span class="cite-pop-head">Cited by</span>${items}${more}</span></span>`);
-          badge.tabIndex = 0;   // focusable, so keyboard and tap users can open the list too
-        });
+      const wid = id.split('/').pop();
+      const list = n ? getJSON(`${OPENALEX}?filter=cites:${wid}&sort=publication_year:desc&per_page=${CITES_SHOWN}` +
+        '&select=id,doi,display_name,authorships,publication_year,primary_location').catch(() => null) : null;
+      return Promise.resolve(list).then(data => {
+        const label = `<i class="fa-solid fa-quote-right"></i> ${n} citation${n === 1 ? '' : 's'}`;
+        const works = data?.results || [];
+        if (!works.length) {   // no citations, or the list couldn't load: plain count
+          link.parentElement.insertAdjacentHTML('afterend', `<p class="item-meta">${label}</p>`);
+          return;
+        }
+        const total = data.meta?.count || works.length;
+        const all = total > works.length
+          ? `<a class="cite-pop-all" href="https://openalex.org/works?filter=cites:${wid}" target="_blank" rel="noopener">See all ${total} →</a>` : '';
+        link.parentElement.insertAdjacentHTML('afterend',
+          `<p class="item-meta"><span class="citations"><button type="button" class="cite-count" aria-expanded="false">${label}</button>` +
+          `<span class="cite-pop"><span class="cite-pop-box"><span class="cite-pop-head">Cited by</span>${works.map(citingItem).join('')}${all}</span></span></span></p>`);
+
+        const wrap = link.parentElement.nextElementSibling.firstElementChild;
+        const btn = wrap.firstElementChild;
+        const setOpen = open => btn.setAttribute('aria-expanded', wrap.classList.toggle('open', open));
+        btn.addEventListener('click', () => setOpen());
+        // keyboard: tabbing out past the last link closes the list
+        wrap.addEventListener('focusout', e => { if (e.relatedTarget && !wrap.contains(e.relatedTarget)) setOpen(false); });
+      });
     })
     .catch(() => {});
 });
+
+// Tapping or clicking anywhere outside an open "Cited by" list, or Escape, closes it.
+function closeCitations(keep) {
+  document.querySelectorAll('.citations.open').forEach(c => {
+    if (!c.contains(keep)) { c.classList.remove('open'); c.firstElementChild.setAttribute('aria-expanded', 'false'); }
+  });
+}
+document.addEventListener('pointerdown', e => closeCitations(e.target));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeCitations(null); });
 
 // =================================================================================================
 // Projects slider
