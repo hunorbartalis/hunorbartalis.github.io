@@ -134,16 +134,37 @@ function togglePresentation(btn, id) {
 // Reads each publication's DOI from its existing "DOI:" link, asks OpenAlex
 // (open CC0 scholarly data) how many times it has been cited, and adds a line
 // under the DOI. New publications pick this up automatically, no extra markup.
-// Single-work lookups need no API key, so nothing secret lives in this public
-// file. If the request fails for any reason, the line simply doesn't appear.
+// If it has citations, a second request fetches the citing papers, and hovering
+// (or tapping / tabbing to) the count shows them with their journal and year.
+// No API key is used, so nothing secret lives in this public file. If either
+// request fails, the count or the hover list simply doesn't appear.
+const OPENALEX = 'https://api.openalex.org/works';
+// Titles come from outside data: strip any markup OpenAlex includes, then escape.
+const esc = s => String(s ?? '').replace(/<[^>]+>/g, '')
+  .replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const getJSON = url => fetch(url).then(r => r.ok ? r.json() : Promise.reject(r.status));
+
 document.querySelectorAll('#publications .item-meta a[href*="doi.org/"]').forEach(link => {
   const doi = link.getAttribute('href').split('doi.org/')[1];
-  fetch(`https://api.openalex.org/works/doi:${doi}?select=cited_by_count`)
-    .then(r => r.ok ? r.json() : Promise.reject(r.status))
-    .then(({ cited_by_count: n }) => {
+  getJSON(`${OPENALEX}/doi:${doi}?select=id,cited_by_count`)
+    .then(({ id, cited_by_count: n }) => {
       if (typeof n !== 'number') return;
       link.parentElement.insertAdjacentHTML('afterend',
-        `<p class="item-meta"><i class="fa-solid fa-quote-right"></i> ${n} citation${n === 1 ? '' : 's'}</p>`);
+        `<p class="item-meta"><span class="citations"><i class="fa-solid fa-quote-right"></i> ${n} citation${n === 1 ? '' : 's'}</span></p>`);
+      if (!n) return;
+      const badge = link.parentElement.nextElementSibling.firstElementChild;
+      return getJSON(`${OPENALEX}?filter=cites:${id.split('/').pop()}` +
+          '&select=id,doi,display_name,publication_year,primary_location&sort=publication_year:desc&per_page=50')
+        .then(({ results = [], meta = {} }) => {
+          if (!results.length) return;
+          const items = results.map(w => `
+            <a href="${esc(w.doi || w.id)}" target="_blank" rel="noopener">${esc(w.display_name || 'Untitled')}</a>
+            <span class="cite-pop-src">${esc([w.primary_location?.source?.display_name, w.publication_year].filter(Boolean).join(' · '))}</span>`).join('');
+          const more = meta.count > results.length ? `<span class="cite-pop-src">+ ${meta.count - results.length} more</span>` : '';
+          badge.insertAdjacentHTML('beforeend',
+            `<span class="cite-pop" role="tooltip"><span class="cite-pop-box"><span class="cite-pop-head">Cited by</span>${items}${more}</span></span>`);
+          badge.tabIndex = 0;   // focusable, so keyboard and tap users can open the list too
+        });
     })
     .catch(() => {});
 });
