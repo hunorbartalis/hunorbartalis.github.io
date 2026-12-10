@@ -632,6 +632,52 @@ section.visible { opacity: 1; transform: translateY(0); }
 .item-meta a { color: var(--accent); text-decoration: none; }
 .item-meta a:hover { text-decoration: underline; }
 
+/* ── CITATIONS ──
+   Count line added by main.js from OpenAlex. Once the citing papers are
+   known, main.js makes the count focusable ([tabindex]) and a list of them
+   opens above it on hover, tap, or keyboard focus. */
+.citations { position: relative; }
+.citations[tabindex] {
+  cursor: help; outline: none;
+  text-decoration: underline dotted var(--faint);
+  text-underline-offset: 3px;
+  transition: color .2s;
+}
+.citations[tabindex]:hover,
+.citations[tabindex]:focus-visible { color: var(--accent); }
+
+.cite-pop {
+  position: absolute; left: -12px; bottom: 100%;
+  padding-bottom: 10px;          /* invisible bridge so the pointer can move into the list */
+  width: max-content; max-width: min(420px, 80vw);
+  z-index: 20; cursor: default;
+  opacity: 0; visibility: hidden; transform: translateY(4px);
+  transition: opacity .2s var(--ease), transform .2s var(--ease), visibility .2s;
+}
+.citations:hover .cite-pop,
+.citations:focus-within .cite-pop { opacity: 1; visibility: visible; transform: translateY(0); }
+
+.cite-pop-box {
+  display: flex; flex-direction: column;
+  max-height: 280px; overflow-y: auto;
+  padding: 14px 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 12px 40px rgba(0,0,0,.55);
+  color: var(--muted);
+}
+.cite-pop-head {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 10px; font-weight: 500;
+  letter-spacing: .14em; text-transform: uppercase;
+  color: var(--accent); margin-bottom: 10px;
+}
+.cite-pop-box a { color: var(--ink); font-size: 13px; line-height: 1.4; }
+.cite-pop-box a:hover { color: var(--accent); }
+.cite-pop-src { font-size: 11.5px; color: var(--faint); margin: 2px 0 10px; }
+.cite-pop-src:last-child { margin-bottom: 0; }
+
 .item-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 
 .cofirst-note {
