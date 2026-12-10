@@ -633,33 +633,41 @@ section.visible { opacity: 1; transform: translateY(0); }
 .item-meta a:hover { text-decoration: underline; }
 
 /* ── CITATIONS ──
-   Count line added by main.js from OpenAlex. Once the citing papers are
-   known, main.js makes the count focusable ([tabindex]) and a list of them
-   opens above it on hover, tap, or keyboard focus. */
+   Count line and "Cited by" list, both added by main.js from OpenAlex.
+   The list opens above the count on hover (only where there is a mouse)
+   and whenever main.js adds .open (click, tap, or Enter on the count).
+   It has a capped height and scrolls inside, so a long list never runs
+   off the screen on a computer or a phone. */
 .citations { position: relative; }
-.citations[tabindex] {
-  cursor: help; outline: none;
+.cite-count {
+  font: inherit; color: inherit; background: none; border: 0; padding: 0;
+  cursor: pointer;
   text-decoration: underline dotted var(--faint);
   text-underline-offset: 3px;
   transition: color .2s;
 }
-.citations[tabindex]:hover,
-.citations[tabindex]:focus-visible { color: var(--accent); }
+.cite-count:hover,
+.cite-count:focus-visible,
+.citations.open .cite-count { color: var(--accent); }
+.cite-count:focus-visible { outline: 1px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
 
 .cite-pop {
   position: absolute; left: -12px; bottom: 100%;
   padding-bottom: 10px;          /* invisible bridge so the pointer can move into the list */
-  width: max-content; max-width: min(420px, 80vw);
+  width: max-content; max-width: min(440px, 85vw);
   z-index: 20; cursor: default;
   opacity: 0; visibility: hidden; transform: translateY(4px);
   transition: opacity .2s var(--ease), transform .2s var(--ease), visibility .2s;
 }
-.citations:hover .cite-pop,
-.citations:focus-within .cite-pop { opacity: 1; visibility: visible; transform: translateY(0); }
+@media (hover: hover) {
+  .citations:hover .cite-pop { opacity: 1; visibility: visible; transform: translateY(0); }
+}
+.citations.open .cite-pop { opacity: 1; visibility: visible; transform: translateY(0); }
 
 .cite-pop-box {
   display: flex; flex-direction: column;
-  max-height: 280px; overflow-y: auto;
+  max-height: min(340px, 55vh); overflow-y: auto;
+  overscroll-behavior: contain;  /* scrolling the list on a phone doesn't scroll the page */
   padding: 14px 16px;
   background: var(--surface-2);
   border: 1px solid var(--line);
@@ -671,12 +679,15 @@ section.visible { opacity: 1; transform: translateY(0); }
   font-family: 'Space Grotesk', sans-serif;
   font-size: 10px; font-weight: 500;
   letter-spacing: .14em; text-transform: uppercase;
-  color: var(--accent); margin-bottom: 10px;
+  color: var(--accent); margin-bottom: 2px;
 }
-.cite-pop-box a { color: var(--ink); font-size: 13px; line-height: 1.4; }
-.cite-pop-box a:hover { color: var(--accent); }
-.cite-pop-src { font-size: 11.5px; color: var(--faint); margin: 2px 0 10px; }
-.cite-pop-src:last-child { margin-bottom: 0; }
+.cite-pop-item { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; }
+.cite-pop-item + .cite-pop-item { border-top: 1px solid var(--line); }
+.cite-pop-item > a { color: var(--ink); font-size: 13px; line-height: 1.4; }
+.cite-pop-item > a:hover { color: var(--accent); }
+.cite-pop-authors { font-size: 12px; line-height: 1.4; color: var(--muted); }
+.cite-pop-src { font-size: 11.5px; line-height: 1.4; color: var(--faint); overflow-wrap: anywhere; }
+.cite-pop-all { padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; }
 
 .item-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 
